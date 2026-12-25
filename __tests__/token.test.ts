@@ -63,7 +63,7 @@ it('fails instead of blaming the proof when the keys of GitHub cannot be read', 
   }
 });
 
-it('gives a job a token for its own repository, and for comments and statuses only', async () => {
+it('gives a job a token for its own repository, with these permissions only', async () => {
   const response = await ask();
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('cache-control'), 'no-store');

@@ -1,5 +1,5 @@
 // Swaps the proof of a GitHub Actions job (its OIDC token) for a token of the GitHub App, which can write
-// comments and statuses in the repository of that job for an hour. It keeps nothing.
+// to the pull requests and statuses of the repository of that job for an hour. It keeps nothing.
 
 import { createAppAuth } from '@octokit/auth-app';
 import { Octokit } from '@octokit/core';
