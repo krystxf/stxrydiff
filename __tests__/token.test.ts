@@ -36,7 +36,7 @@ afterEach(() => mock.restoreAll());
 
 type Proof = { audience?: string; issuer?: string; expires?: string; key?: typeof github.privateKey; claims?: Record<string, unknown> };
 const ask = async ({ audience, issuer, expires, key, claims }: Proof = {}): Promise<Response> => {
-  const proof = await new SignJWT({ repository: 'acme/app', repository_id: '42', ...claims })
+  const proof = await new SignJWT({ repository: 'acme/app', repository_id: '42', event_name: 'pull_request', ...claims })
     .setProtectedHeader({ alg: 'RS256', kid: 'k' })
     .setIssuer(issuer ?? 'https://token.actions.githubusercontent.com')
     .setAudience(audience ?? 'stxrydiff')
@@ -64,6 +64,8 @@ it('refuses a proof that GitHub did not sign for it, and asks GitHub for nothing
     { key: stranger.privateKey },
     { claims: { repository: undefined } },
     { claims: { repository_id: undefined } },
+    { claims: { event_name: undefined } },
+    { claims: { event_name: 'pull_request_target' } },
   ];
   for (const proof of refused) assert.equal((await ask(proof)).status, 401, Object.keys(proof).join());
   assert.equal((await POST(new Request('https://x.test/api/token', { method: 'POST' }))).status, 401);
@@ -78,6 +80,13 @@ it('refuses a proof that GitHub did not sign for it, and asks GitHub for nothing
   const headers = { authorization: `Bearer ${forged}` };
   assert.equal((await POST(new Request('https://x.test/api/token', { method: 'POST', headers }))).status, 401);
   assert.deepEqual(asked, []);
+});
+
+it('gives a job that runs on a comment a token too, and tells a job on another event which ones do', async () => {
+  assert.equal((await ask({ claims: { event_name: 'issue_comment' } })).status, 200);
+  const refusal = await ask({ claims: { event_name: 'push' } });
+  assert.equal(refusal.status, 401);
+  assert.match(JSON.stringify(await refusal.json()), /runs on pull_request or issue_comment/);
 });
 
 it('says where to install the app when the repository does not have it', async () => {

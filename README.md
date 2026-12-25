@@ -20,13 +20,14 @@ token=$(curl -sf -X POST -H "Authorization: Bearer $proof" https://stxrydiff.ver
 echo "::add-mask::$token"
 ```
 
-| Status | Body                    | When                                             |
-| ------ | ----------------------- | ------------------------------------------------ |
-| `200`  | `{ token, expires_at }` | The app is installed on the job's repository     |
-| `401`  | `{ error }`             | The proof is not GitHub's, not for us or too old |
-| `404`  | `{ error }`             | The app is not installed on the job's repository |
+| Status | Body                    | When                                                                        |
+| ------ | ----------------------- | --------------------------------------------------------------------------- |
+| `200`  | `{ token, expires_at }` | The app is installed on the job's repository                                |
+| `401`  | `{ error }`             | The proof is not GitHub's, not for us, too old or of a job on another event |
+| `404`  | `{ error }`             | The app is not installed on the job's repository                            |
 
-GitHub gives a pull request from a fork no proof, so its job keeps the workflow's own token.
+Only jobs that run on `pull_request` and `issue_comment` get a token. GitHub gives a `pull_request` run from a
+fork no proof, so its job keeps the workflow's own token.
 
 ## Set up
 
