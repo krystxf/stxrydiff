@@ -40,6 +40,11 @@ fork no proof, so its job keeps the workflow's own token.
 2. In the Vercel project set `APP_ID`, and `APP_PRIVATE_KEY` (the whole `.pem` file, as a sensitive variable),
    for Production only.
 3. Deploy, and install the app on a repository.
+4. In the project's Firewall limit `/api/token` to 30 requests a minute for each IP address: a proof can be
+   sent again until it expires, and every call counts against the app's limits at GitHub. This slows one
+   sender down, not one with many addresses.
+5. Switch on Dependabot alerts for this repository: the signature check of `jose` is all that guards the
+   tokens. A push to `main` is deployed; a ruleset that asks for a pull request there is optional.
 
 **The private key is the one secret here.** Whoever has it can read the code and artifacts of every
 repository that has the app, private ones too, and write to its pull requests and statuses. If it leaks,
