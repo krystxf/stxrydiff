@@ -13,16 +13,19 @@ const app = generateKeyPairSync('rsa', { modulusLength: 2048 });
 type Asked = { path: string; body: unknown };
 let asked: Asked[] = [];
 let isInstalled = true;
+let outage: (() => Response) | undefined;
 
 beforeEach(() => {
   asked = [];
   isInstalled = true;
+  outage = undefined;
   process.env.APP_ID = '1';
   // As GitHub gives it: PKCS #1.
   process.env.APP_PRIVATE_KEY = app.privateKey.export({ type: 'pkcs1', format: 'pem' }).toString();
   mock.method(globalThis, 'fetch', async (input: string | URL, init?: RequestInit) => {
     const { host, pathname: path } = new URL(input);
     if (host === 'token.actions.githubusercontent.com') {
+      if (outage) return outage();
       return Response.json({ keys: [{ ...(await exportJWK(github.publicKey)), kid: 'k', alg: 'RS256', use: 'sig' }] });
     }
     asked.push({ path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
@@ -44,6 +47,21 @@ const ask = async ({ audience, issuer, expires, key, claims }: Proof = {}): Prom
     .sign(key ?? github.privateKey);
   return POST(new Request('https://x.test/api/token', { method: 'POST', headers: { authorization: `Bearer ${proof}` } }));
 };
+
+// The first test: once the keys are read, they are kept for the tests after it.
+it('fails instead of blaming the proof when the keys of GitHub cannot be read', async () => {
+  const outages = {
+    ERR_JOSE_GENERIC: () => new Response('Unavailable', { status: 503 }),
+    ERR_JWKS_INVALID: () => Response.json({ message: 'Unavailable' }),
+    ERR_JWKS_TIMEOUT: () => {
+      throw new DOMException('Too slow', 'TimeoutError');
+    },
+  };
+  for (const [code, answer] of Object.entries(outages)) {
+    outage = answer;
+    await assert.rejects(ask(), { code });
+  }
+});
 
 it('gives a job a token for its own repository, and for comments and statuses only', async () => {
   const response = await ask();

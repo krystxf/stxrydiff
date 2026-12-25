@@ -10,6 +10,8 @@ const ISSUER = 'https://token.actions.githubusercontent.com';
 const AUDIENCE = 'stxrydiff';
 // What storydiff runs on: a release or a `pull_request_target` job that has `id-token: write` gets nothing.
 const EVENTS = ['pull_request', 'issue_comment'];
+// GitHub's keys could not be read, which is no fault of the proof.
+const OUTAGES = ['ERR_JOSE_GENERIC', 'ERR_JWKS_INVALID', 'ERR_JWKS_TIMEOUT'];
 const githubKeys = createRemoteJWKSet(new URL(`${ISSUER}/.well-known/jwks`));
 
 const answer = (status: number, body: object): Response => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
@@ -22,7 +24,7 @@ async function repositoryOf(proof: string): Promise<{ owner: string; repo: strin
     const id = Number(payload.repository_id);
     return owner && repo && Number.isSafeInteger(id) && EVENTS.includes(String(payload.event_name)) ? { owner, repo, id } : undefined;
   } catch (error) {
-    if (error instanceof errors.JOSEError) return undefined;
+    if (error instanceof errors.JOSEError && !OUTAGES.includes(error.code)) return undefined;
     throw error;
   }
 }
