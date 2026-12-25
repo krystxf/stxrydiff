@@ -1,5 +1,5 @@
 // Swaps the proof of a GitHub Actions job (its OIDC token) for a token of the GitHub App, which can write
-// comments and statuses in the repository of that job for an hour. It keeps nothing.
+// to the pull requests and statuses of the repository of that job for an hour. It keeps nothing.
 
 import { createAppAuth } from '@octokit/auth-app';
 import { Octokit } from '@octokit/core';
@@ -8,26 +8,33 @@ import { createRemoteJWKSet, errors, jwtVerify } from 'jose';
 
 const ISSUER = 'https://token.actions.githubusercontent.com';
 const AUDIENCE = 'stxrydiff';
+// What storydiff runs on: a release or a `pull_request_target` job that has `id-token: write` gets nothing.
+const EVENTS = ['pull_request', 'issue_comment'];
+// GitHub's keys could not be read, which is no fault of the proof.
+const OUTAGES = ['ERR_JOSE_GENERIC', 'ERR_JWKS_INVALID', 'ERR_JWKS_TIMEOUT'];
 const githubKeys = createRemoteJWKSet(new URL(`${ISSUER}/.well-known/jwks`));
 
 const answer = (status: number, body: object): Response => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
 
-/** The repository that the job runs in, as GitHub signed it; undefined when the proof is not GitHub's or not for us. */
+/** The repository that the job runs in, as GitHub signed it; undefined when the proof is not GitHub's, not for us or of another event. */
 async function repositoryOf(proof: string): Promise<{ owner: string; repo: string; id: number } | undefined> {
   try {
     const { payload } = await jwtVerify(proof, githubKeys, { issuer: ISSUER, audience: AUDIENCE, requiredClaims: ['exp'] });
     const [owner, repo] = String(payload.repository).split('/');
     const id = Number(payload.repository_id);
-    return owner && repo && Number.isSafeInteger(id) ? { owner, repo, id } : undefined;
+    return owner && repo && Number.isSafeInteger(id) && EVENTS.includes(String(payload.event_name)) ? { owner, repo, id } : undefined;
   } catch (error) {
-    if (error instanceof errors.JOSEError) return undefined;
+    if (error instanceof errors.JOSEError && !OUTAGES.includes(error.code)) return undefined;
     throw error;
   }
 }
 
 export async function POST(request: Request): Promise<Response> {
   const job = await repositoryOf(request.headers.get('authorization')?.replace(/^Bearer /i, '') ?? '');
-  if (!job) return answer(401, { error: `Send the OIDC token of a GitHub Actions job, made for the audience "${AUDIENCE}".` });
+  if (!job) {
+    const error = `Send the OIDC token of a GitHub Actions job that runs on ${EVENTS.join(' or ')}, made for the audience "${AUDIENCE}".`;
+    return answer(401, { error });
+  }
 
   const { owner, repo, id } = job;
   const { APP_ID: appId, APP_PRIVATE_KEY: privateKey } = process.env;
